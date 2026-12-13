@@ -73,7 +73,7 @@ describe('ContactView', () => {
   });
 
   it('binds the mounted support form to fresh values on navigation', async () => {
-    const form = el.shadowRoot!.querySelector('support-form')!;
+    const form = el.shadowRoot!.querySelector<SupportForm>('support-form')!;
     const previous = form.values;
     previous.description = 'Earlier draft';
     el.reset();
