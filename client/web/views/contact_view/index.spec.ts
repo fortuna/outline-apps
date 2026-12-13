@@ -72,13 +72,20 @@ describe('ContactView', () => {
     expect(supportForm).not.toBeNull();
   });
 
+  it('binds the mounted support form to fresh values on navigation', async () => {
+    const form = el.shadowRoot!.querySelector('support-form')!;
+    const previous = form.values;
+    previous.description = 'Earlier draft';
+    el.reset();
+    await el.updateComplete;
+    expect(form.values).not.toBe(previous);
+    expect(form.values).toEqual({});
+  });
+
   describe('when the support form is submitted', () => {
     let supportForm: SupportForm;
 
     beforeEach(async () => {
-      // Opening the contact page resets a form that is already mounted.
-      el.reset();
-      await el.updateComplete;
       supportForm = el.shadowRoot!.querySelector('support-form')!;
       supportForm.values.email = 'foo@bar.com';
       supportForm.values.description = 'Test Description';
