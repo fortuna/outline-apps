@@ -81,3 +81,7 @@ export SENTRY_DSN=[Sentry development API key]
 ```
 
 Release builds on CI are configured with a production Sentry API key.
+
+## Desktop release QA
+
+Run the [desktop preflight](qa/README.md) against packaged Linux and Windows clients in local VMs or GitHub Actions.

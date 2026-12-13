@@ -1,0 +1,8 @@
+{
+  "name": "outline-desktop-preflight",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.56.1"
+  }
+}
