@@ -10,11 +10,11 @@ The client QA checklist (`go/outlinevpn-client-qa`) defines the sign-off IDs. Ex
 4. Deliver the run payload on removable media. Run the guest suite in a desktop session and return its result over a separate disk. This keeps the control channel available across route changes. Time-bound each run, preserve the base disk and propagate failures to the caller.
 5. Record coverage by checklist ID. Distinguish package, live-network and release-only checks. Keep mobile and Mac Catalyst sign-off visible as separate release work.
 
-Existing web tests use a fake VPN and are appropriate for fast renderer checks. Containers lack the Windows driver lifecycle. A single QEMU frontend also allows developers to prepare their own licensed Windows image and use the same runner on either host OS.
+The existing Windows installer smoke test checks installed helper hashes, binary architecture and the service pipe. It stays available on PRs. The preflight adds a separate clean guest for UI lifecycle and routing so these assertions can be diagnosed independently. Existing web tests use a fake VPN and are appropriate for fast renderer checks. Containers lack the Windows driver lifecycle. A single QEMU frontend also allows developers to prepare their own licensed Windows image and use the same runner on either host OS.
 
 ## Run locally
 
-Use Python 3.9+, Node 18+ and npm, QEMU, xorriso and mtools on the host. Install a native Python on Apple silicon so its machine type is arm64. On Linux the user running QEMU needs read/write access to /dev/kvm. On macOS the Homebrew packages are `qemu xorriso mtools`. Ubuntu hosts use `qemu-system-x86` or `qemu-system-arm`, plus `qemu-utils xorriso mtools`.
+Use Python 3.9+, Node 18+ and npm, QEMU, xorriso and mtools on the host. On Apple silicon the runner also detects Python running under Rosetta and selects native ARM64 QEMU. On Linux the user running QEMU needs read/write access to /dev/kvm. On macOS the Homebrew packages are `qemu xorriso mtools`. Ubuntu hosts use `qemu-system-x86` or `qemu-system-arm`, plus `qemu-utils xorriso mtools`.
 
 From the repository root, install the pinned QA driver once. Pass either an installer file or a directory containing packages for multiple architectures; the runner selects the native one. Download the appropriate package artifact from the client build, use a release candidate, or [build the client](../electron/README.md).
 

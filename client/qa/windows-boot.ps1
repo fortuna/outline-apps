@@ -17,7 +17,7 @@ try {
     foreach ($item in @(@('live.json','OUTLINE_QA_LIVE'), @('version.txt','OUTLINE_QA_VERSION'), @('signer.txt','OUTLINE_QA_SIGNER'))) {
         $file = Join-Path $media $item[0]
         if (Test-Path $file) {
-            [Environment]::SetEnvironmentVariable($item[1], (Get-Content -Raw $file).Trim(), 'Process')
+            [Environment]::SetEnvironmentVariable($item[1], (Get-Content -Raw -Encoding utf8 $file).Trim(), 'Process')
         }
     }
     if (Test-Path (Join-Path $media 'slow')) { $env:OUTLINE_QA_SLOW = '1' }

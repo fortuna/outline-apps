@@ -31,6 +31,17 @@ def target(system, machine, guest):
     return arch, accel, f"Outline-Client-{package_arch}.{suffix}"
 
 
+def host_machine():
+    machine = platform.machine()
+    if platform.system() == "Darwin" and machine == "x86_64":
+        # Rosetta reports the architecture of the translated Python process.
+        translated = subprocess.run(["sysctl", "-in", "sysctl.proc_translated"],
+                                    capture_output=True)
+        if translated.stdout.strip() == b"1":
+            return "arm64"
+    return machine
+
+
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
@@ -92,6 +103,8 @@ def boot(tmp, options, arch, accel):
             "-device", "usb-storage,drive=payload",
             "-drive", "if=none,id=result,file=results.img,format=raw",
             "-device", "usb-storage,drive=result,removable=on"]
+    if platform.system() == "Darwin" and arch == "aarch64":
+        args = ["arch", "-arm64", *args]
     if options.firmware:
         # Paths relative to cwd also avoid QEMU comma escaping in user paths.
         (tmp / "firmware.fd").symlink_to(options.firmware.resolve(strict=True))
@@ -135,7 +148,7 @@ def main():
     parser.add_argument("--results", type=Path, help="save logs and preflight evidence under this directory")
     parser.add_argument("--timeout", type=int, default=1800, help="guest deadline in seconds")
     options = parser.parse_args()
-    arch, accel, artifact = target(platform.system(), platform.machine(), options.guest)
+    arch, accel, artifact = target(platform.system(), host_machine(), options.guest)
     if options.installer.is_dir():
         options.installer = options.installer / artifact
     if options.previous and options.previous.is_dir():

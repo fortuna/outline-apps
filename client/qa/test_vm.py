@@ -3,7 +3,9 @@
 
 import unittest
 
-from vm import target
+from unittest.mock import patch
+
+from vm import host_machine, target
 
 
 class NativeGuests(unittest.TestCase):
@@ -18,6 +20,15 @@ class NativeGuests(unittest.TestCase):
                         ext = "exe" if guest == "windows" else "deb"
                         self.assertEqual(target(system, host, guest),
                                          (arch, accel, f"Outline-Client-{cpu}.{ext}"))
+
+    @patch("vm.platform.system", return_value="Darwin")
+    @patch("vm.platform.machine", return_value="x86_64")
+    @patch("vm.subprocess.run")
+    def test_rosetta_uses_physical_architecture(self, sysctl, _machine, _system):
+        sysctl.return_value.stdout = b"1\n"
+        self.assertEqual(host_machine(), "arm64")
+        sysctl.return_value.stdout = b""
+        self.assertEqual(host_machine(), "x86_64")
 
     def test_unsupported(self):
         for system, cpu in (("Linux", "i686"), ("Windows", "AMD64")):
