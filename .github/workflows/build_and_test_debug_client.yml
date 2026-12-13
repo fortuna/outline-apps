@@ -32,6 +32,8 @@ on:
   push:
     branches:
       - master
+      # Lets a fork run the desktop matrix before the workflow reaches its default branch.
+      - 'qa/desktop-*'
   schedule:
     - cron: "0 13 * * *"  # Run daily at 1PM UTC.
 
@@ -285,7 +287,7 @@ jobs:
           ./client/qa/windows.ps1 -Installer "$env:RUNNER_TEMP/installer/Outline-Client-${{ matrix.arch }}.exe"
 
   macos_windows_helpers:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: Build Windows helpers on macOS
     runs-on: macos-15
     timeout-minutes: 15
@@ -317,7 +319,7 @@ jobs:
           test -z "$changes"
 
   macos_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: MacOS Debug Build
     runs-on: macos-15
     timeout-minutes: 20
@@ -359,7 +361,7 @@ jobs:
       #     flags: unittests, apple, macos
 
   ios_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: iOS Debug Build
     runs-on: macos-15
     timeout-minutes: 20
@@ -401,7 +403,7 @@ jobs:
       #     flags: unittests, apple, ios
 
   capacitor_ios_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: iOS Capacitor Debug Build
     # Capacitor 9 requires Xcode 27 (https://capacitorjs.com/docs/next/updating/9-0).
     # GitHub ships it on the xcode-27 image (macOS 26); the macos-* images stop at 26.x.
@@ -437,7 +439,7 @@ jobs:
         run: npm run action client/capacitor/build ios
 
   capacitor_macos_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: MacOS Capacitor Debug Build
     # Same Xcode 27 requirement as the iOS job above.
     runs-on: xcode-27
@@ -471,7 +473,7 @@ jobs:
         run: npm run action client/capacitor/build macos
 
   android_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: Android Debug Build
     runs-on: ubuntu-22.04
     timeout-minutes: 20
@@ -497,7 +499,7 @@ jobs:
         run: npm run action client/src/cordova/build android -- --verbose
 
   capacitor_android_debug_build:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/heads/qa/desktop-')
     name: Android Capacitor Debug Build
     runs-on: ubuntu-22.04
     timeout-minutes: 30
