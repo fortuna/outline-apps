@@ -380,7 +380,9 @@ async function run() {
 }
 
 try {
-  if (results) await mkdir(results, {recursive: true});
+  // The Windows VM writes directly to the mounted result drive. Node rejects
+  // mkdir on a Windows drive root even when recursive is set.
+  if (results && !existsSync(results)) await mkdir(results, {recursive: true});
   checking('configuration');
   await run();
   finish('passed');
