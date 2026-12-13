@@ -34,3 +34,43 @@ class NativeGuests(unittest.TestCase):
         for system, cpu in (("Linux", "i686"), ("Windows", "AMD64")):
             with self.assertRaises(ValueError):
                 target(system, cpu, "linux")
+
+
+class PackageSelection(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from types import SimpleNamespace
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.qa = Path(self.tmp.name) / 'client/qa'
+        self.opts = SimpleNamespace(guest='linux', reuse=False, installer=None)
+
+    def test_fresh_and_reuse(self):
+        from vm import package_for_run
+        with patch('vm.QA', self.qa), patch('vm.run') as build:
+            output = package_for_run(self.opts, 'aarch64', 'Outline-Client-arm64.deb')
+            build.assert_called_once_with('npm', 'run', 'action', 'client/electron/build',
+                                         'linux', '--', '--arch', 'arm64', '--buildMode=debug',
+                                         cwd=self.qa.parents[1])
+            self.opts.reuse = True
+            build.reset_mock()
+            package_for_run(self.opts, 'aarch64', output.name)
+            build.assert_called_once()
+            output.parent.mkdir(parents=True)
+            output.touch()
+            build.reset_mock()
+            self.assertEqual(package_for_run(self.opts, 'aarch64', output.name), output)
+            build.assert_not_called()
+
+    def test_explicit_file_and_windows_output(self):
+        from vm import package_for_run
+        with patch('vm.QA', self.qa), patch('vm.run') as build:
+            self.opts.guest = 'windows'
+            output = package_for_run(self.opts, 'x86_64', 'Outline-Client-ia32.exe')
+            self.assertEqual(output.parent.name, 'installer')
+            self.assertEqual(output.parent.parent.name, 'windows-386-debug')
+            build.reset_mock()
+            self.opts.installer = self.qa / 'Candidate 42.exe'
+            self.assertEqual(package_for_run(self.opts, 'x86_64', output.name), self.opts.installer)
+            build.assert_not_called()

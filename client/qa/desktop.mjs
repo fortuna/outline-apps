@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {existsSync} from 'node:fs';
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm} from 'node:fs/promises';
 import {isIP, isIPv4} from 'node:net';
 import {checkFeedback} from './feedback.mjs';
+import {cases, idsFor, writeReport} from './report.mjs';
 import {probeEcho, guestLink} from './network.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,12 +21,19 @@ const caseNames = ['ip', 'hostname', 'prefix', 'online', 'json', 'websocket'];
 const profile = await mkdtemp(path.join(os.tmpdir(), 'outline-preflight-'));
 const cards = 'server-hero-card, server-row-card';
 let child, page;
-const results = process.env.OUTLINE_QA_RESULTS;
+const results =
+  process.env.OUTLINE_QA_RESULTS ||
+  (await mkdtemp(path.join(os.tmpdir(), 'outline-qa-results-')));
+const screenshots = [];
+async function screenshot(file, label) {
+  await page.screenshot({path: path.join(results, file)});
+  screenshots.push({file, label});
+}
 const checks = [];
 let step = 'configuration';
 
 function skipped(name, reason) {
-  checks.push({name, status: 'skipped', reason});
+  checks.push({name, ids: idsFor(name), status: 'skipped', reason});
   console.log('SKIP ' + name + ' (' + reason + ')');
 }
 
@@ -38,7 +46,7 @@ const timeScale = process.env.OUTLINE_QA_SLOW === '1' ? 6 : 1;
 function checking(name) {
   finish('passed');
   step = name;
-  checks.push({name, status: 'running'});
+  checks.push({name, ids: idsFor(name), status: 'running'});
   console.log('Checking ' + name);
 }
 
@@ -58,7 +66,12 @@ async function start() {
   delete env.OUTLINE_QA_LIVE;
   child = spawn(
     executable,
-    ['--remote-debugging-port=0', '--lang=en-US', '--user-data-dir=' + profile],
+    [
+      '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=0',
+      '--lang=en-US',
+      '--user-data-dir=' + profile,
+    ],
     {stdio: 'ignore', env}
   );
   let launchError;
@@ -300,12 +313,10 @@ async function run() {
   await language('fa');
   await page.locator('html[dir=rtl]').waitFor({state: 'attached'});
   await wiki.waitFor();
-  if (results)
-    await page.screenshot({path: path.join(results, 'farsi-home.png')});
+  await screenshot('farsi-home.png', 'Farsi empty server list');
   await openAdd();
   await dialog.locator('textarea').waitFor();
-  if (results)
-    await page.screenshot({path: path.join(results, 'farsi-add.png')});
+  await screenshot('farsi-add.png', 'Farsi add-key dialog');
   checking('Vpn.AddKey.InvalidKey');
   await dialog.locator('textarea').fill('test://invalid-key');
   await dialog.locator('md-filled-text-field[error]').waitFor();
@@ -355,7 +366,14 @@ async function run() {
   assert.equal(await page.locator(cards).count(), fixtures.length);
 
   if (config) await connections(config, fixtures);
-  else skipped('live VPN and network checks', 'no OUTLINE_QA_LIVE fixture');
+  else {
+    const liveIds = [...cases.keys()].filter(id =>
+      /^(?:Net\.|Vpn\.(?:AutoReconnect|(?:OnlineConfig\.)?(?:Connect|Disconnect)))/.test(
+        id
+      )
+    );
+    for (const id of liveIds) skipped(id, 'no OUTLINE_QA_LIVE fixture');
+  }
   if (process.env.OUTLINE_QA_FEEDBACK === '1') {
     checking('Report.UserFeedback');
     await menu('feedback');
@@ -370,6 +388,7 @@ async function run() {
       process.env.OUTLINE_QA_VERSION
     );
     assert.ok(!version.includes('-dev'));
+    await screenshot('about.png', 'About and release version');
     await page
       .locator('root-header md-icon-button')
       .filter({hasText: 'arrow_back'})
@@ -401,14 +420,11 @@ try {
       5000
     ).catch(() => {});
   }
-  if (results)
-    await writeFile(
-      path.join(results, 'report.json'),
-      JSON.stringify(
-        {platform: process.platform, architecture: process.arch, checks},
-        null,
-        2
-      )
-    );
+  await writeReport(
+    results,
+    checks,
+    process.exitCode ? 'failed' : 'passed',
+    screenshots
+  );
   await rm(profile, {recursive: true, force: true, maxRetries: 5});
 }

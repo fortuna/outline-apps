@@ -18,6 +18,34 @@ requires:
   vars: [OUTPUT_DIR]
 
 tasks:
+  qa:driver:
+    internal: true
+    dir: '{{.TASKFILE_DIR}}/qa'
+    sources: [package.json, package-lock.json]
+    generates: [node_modules/playwright-core/package.json]
+    cmds:
+      - npm ci --ignore-scripts
+
+  qa:installed:
+    desc: Test an installed Outline executable in a disposable desktop session
+    deps: [qa:driver]
+    dir: '{{.USER_WORKING_DIR}}'
+    cmds:
+      - node "{{.TASKFILE_DIR}}/qa/desktop.mjs" {{.CLI_ARGS}}
+
+  qa:*:
+    desc: Build and test Linux or Windows in a native VM (--reuse or --installer to skip rebuilding)
+    deps: [qa:driver]
+    dir: '{{.USER_WORKING_DIR}}'
+    vars:
+      GUEST: '{{index .MATCH 0}}'
+    requires:
+      vars:
+        - name: GUEST
+          enum: [linux, windows]
+    cmds:
+      - python3 "{{.TASKFILE_DIR}}/qa/vm.py" {{.GUEST}} {{.CLI_ARGS}}
+
   android:configure:
     desc: Auto-configures the environment for Android development
     vars:

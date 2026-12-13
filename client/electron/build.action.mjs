@@ -53,7 +53,11 @@ const ELECTRON_PLATFORM_PACKAGING = {
 export async function main(...parameters) {
   const {platform, buildMode, versionName, arch, goArch, windowsBuildDir} =
     getBuildParameters(parameters);
-  const {autoUpdateProvider = 'generic', autoUpdateUrl} = minimist(parameters);
+  const {
+    autoUpdateProvider = 'generic',
+    autoUpdateUrl,
+    publish,
+  } = minimist(parameters);
 
   const packaging = ELECTRON_PLATFORM_PACKAGING[platform];
   if (!packaging) {
@@ -129,7 +133,7 @@ export async function main(...parameters) {
 
   // build electron binary
   await electron.build({
-    publish: buildMode === 'release' ? 'always' : 'never',
+    publish: buildMode === 'release' && publish !== false ? 'always' : 'never',
     targets: Platform[platform.toLocaleUpperCase()].createTarget(),
     config: {
       ...electronConfig,

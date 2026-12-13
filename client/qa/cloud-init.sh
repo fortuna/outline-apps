@@ -15,6 +15,8 @@ finish() {
 trap finish EXIT
 exec > /mnt/results/qa.log 2>&1
 export DEBIAN_FRONTEND=noninteractive OUTLINE_QA_VM=1 OUTLINE_QA_RESULTS=/mnt/results
+# Use HTTPS for the Ubuntu cloud image's archive indexes and packages.
+sed -i -E 's@http://((archive|security|ports)\.ubuntu\.com)/@https://\1/@g' /etc/apt/sources.list.d/ubuntu.sources
 apt-get -o Acquire::Retries=2 update
 apt-get -y --no-install-recommends install nodejs xvfb xauth dbus-x11 curl network-manager libgtk-3-0 libgbm1 libasound2t64 libxss1 libdrm2 libxkbcommon0
 args=(/mnt/qa/installer.deb)

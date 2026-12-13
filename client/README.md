@@ -84,4 +84,4 @@ Release builds on CI are configured with a production Sentry API key.
 
 ## Desktop release QA
 
-Run the [desktop preflight](qa/README.md) against packaged Linux and Windows clients in local VMs or GitHub Actions.
+Use the [release checklist](qa/CHECKLIST.md) for sign-off and the [QA commands](qa/README.md) to test a development build or staged installer.

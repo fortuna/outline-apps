@@ -62,7 +62,7 @@ jobs:
       - name: Test the QA runner
         run: |
           python3 -m unittest discover -s client/qa
-          node --test client/qa/network.test.mjs
+          node --test client/qa/*.test.mjs
 
       - name: Build Web App
         run: npm run action client/web/build
