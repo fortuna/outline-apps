@@ -94,7 +94,7 @@ jobs:
   electron_debug_build:
     name: ${{ matrix.name }} Debug Build
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+    timeout-minutes: 45
     needs: [web_test, backend_test]
     strategy:
       fail-fast: false
@@ -163,7 +163,7 @@ jobs:
 
       - name: Desktop preflight (installed Linux package)
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-        timeout-minutes: 12
+        timeout-minutes: 25
         env:
           OUTLINE_QA_RESULTS: ${{ runner.temp }}/desktop-qa
           OUTLINE_QA_FEEDBACK: '1'
@@ -175,9 +175,19 @@ jobs:
             exit 1
           fi
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth dbus-x11 network-manager
           npm ci --prefix client/qa --ignore-scripts
-          bash client/qa/linux.sh output/client/electron/build/Outline-Client-*.deb
+          if [[ "${{ matrix.arch }}" == x64 ]]; then
+            sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils xorriso mtools acl
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            image="$RUNNER_TEMP/noble-server-cloudimg-amd64.img"
+            curl --fail --location --retry 3 --retry-all-errors --output "$image" \
+              https://cloud-images.ubuntu.com/noble/20261017/noble-server-cloudimg-amd64.img
+            echo "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94  $image" | sha256sum --check
+            python3 client/qa/vm.py linux --image "$image" --installer output/client/electron/build --results "$OUTLINE_QA_RESULTS"
+          else
+            sudo apt-get install -y xvfb xauth dbus-x11 network-manager
+            bash client/qa/linux.sh output/client/electron/build/Outline-Client-*.deb
+          fi
 
 
       - name: Save preflight results

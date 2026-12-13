@@ -5,6 +5,10 @@ param(
     [string]$Previous
 )
 $ErrorActionPreference = 'Stop'
+function Get-NumericFileVersion($File) {
+    $info = (Get-Item -LiteralPath $File).VersionInfo
+    return [version]::new($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
+}
 function Install-PackageUnderTest($File) {
     $p = Start-Process -FilePath $File -ArgumentList '/S' -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "Installer failed with code $($p.ExitCode)" }
@@ -36,7 +40,7 @@ if ($env:OUTLINE_QA_SIGNER) {
 }
 if ($Previous) {
     Write-Output 'Checking App.Install.Upgrade'
-    if ([version](Get-Item $Previous).VersionInfo.FileVersion -ge [version](Get-Item $Installer).VersionInfo.FileVersion) {
+    if ((Get-NumericFileVersion $Previous) -ge (Get-NumericFileVersion $Installer)) {
         throw 'Previous installer must be older'
     }
     $null = Install-PackageUnderTest $Previous
@@ -45,7 +49,7 @@ Write-Output 'Checking App.Install.Clean / App.Install.Reinstall'
 $dir = Install-PackageUnderTest $Installer
 $dir = Install-PackageUnderTest $Installer
 $app = Join-Path $dir 'Outline.exe'
-if ((Get-Item $app).VersionInfo.ProductVersion -ne (Get-Item $Installer).VersionInfo.ProductVersion) {
+if ((Get-NumericFileVersion $app) -ne (Get-NumericFileVersion $Installer)) {
     throw 'Installed client version differs from installer version'
 }
 & node (Join-Path $PSScriptRoot 'desktop.mjs') $app
