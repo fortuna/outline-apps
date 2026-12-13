@@ -48,9 +48,20 @@ go tool task client:qa:installed -- "/path/to/installed/Outline"
 | Where | What it exercises |
 | --- | --- |
 | **Merge CI** | GitHub's Linux and Windows x64/ARM64 guests install the current build. PRs run the lighter checks. |
-| **Release CI** | After signing, pass the staged installer to `bash client/qa/linux.sh "$PACKAGE"` or `./client/qa/windows.ps1 -Installer $Package` in a clean guest. Install the driver first with `npm ci --prefix client/qa --ignore-scripts`. Set `OUTLINE_QA_RESULTS` for the HTML report, JSON and screenshots. |
+| **Release CI** | Run the same package action between signing and publishing. Use a clean Linux or Windows runner matching the candidate architecture. |
 | **Live VPN** | Guest processes check real egress, browser DNS and TCP/UDP. A local VM can also drop its uplink. Provide [test endpoints](FIXTURES.md) to run these checks. |
 | **Feedback** | Debug CI verifies delivery to a loopback receiver. Confirm production ingestion separately using the feedback case in the checklist. |
+
+**GitHub Actions** — after checkout, Node setup and downloading the trusted candidate to the runner:
+
+```yaml
+- uses: ./client/qa
+  with:
+    installer: dist/My candidate.deb
+    artifact-name: qa-linux-candidate
+  env:
+    OUTLINE_QA_VERSION: ${{ env.RELEASE_VERSION }}
+```
 
 ### Inspect a run
 

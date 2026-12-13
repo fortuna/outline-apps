@@ -1,0 +1,50 @@
+name: Outline desktop package QA
+description: Install a staged client package on a disposable Linux or Windows runner and upload its QA report.
+inputs:
+  installer:
+    description: Path to the candidate deb or Windows installer on this runner
+    required: true
+  previous:
+    description: Optional previous installer for upgrade testing
+    required: false
+  artifact-name:
+    description: Name of the uploaded report bundle (unique per job)
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if [[ "$REQUIRE_LIVE" == true && -z "$OUTLINE_QA_LIVE" ]]; then
+          echo "::error::Configure OUTLINE_QA_LIVE for required live QA"
+          exit 1
+        fi
+        npm ci --prefix "$GITHUB_ACTION_PATH" --ignore-scripts
+    - if: runner.os == 'Linux'
+      shell: bash
+      env:
+        CANDIDATE: ${{ inputs.installer }}
+        PREVIOUS: ${{ inputs.previous }}
+        OUTLINE_QA_RESULTS: ${{ runner.temp }}/desktop-qa
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb xauth dbus-x11 network-manager
+        bash "$GITHUB_ACTION_PATH/linux.sh" "$CANDIDATE" "$PREVIOUS"
+    - if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        CANDIDATE: ${{ inputs.installer }}
+        PREVIOUS: ${{ inputs.previous }}
+        OUTLINE_QA_RESULTS: ${{ runner.temp }}/desktop-qa
+      run: |
+        & "$env:GITHUB_ACTION_PATH/windows.ps1" -Installer $env:CANDIDATE -Previous $env:PREVIOUS
+    - if: runner.os != 'Linux' && runner.os != 'Windows'
+      shell: bash
+      run: 'echo "::error::Use a Linux or Windows desktop runner"; exit 1'
+    - if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ runner.temp }}/desktop-qa
+        retention-days: 7
+        if-no-files-found: warn
