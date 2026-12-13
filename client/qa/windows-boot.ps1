@@ -21,6 +21,8 @@ try {
         }
     }
     if (Test-Path (Join-Path $media 'slow')) { $env:OUTLINE_QA_SLOW = '1' }
+    if (Test-Path (Join-Path $media 'feedback')) { $env:OUTLINE_QA_FEEDBACK = '1' }
+    $env:OUTLINE_QA_RESULTS = $result
     $env:OUTLINE_QA_VM = '1'
     $argsForTest = @{ Installer = (Join-Path $media 'installer.exe') }
     if (Test-Path (Join-Path $media 'previous.exe')) { $argsForTest.Previous = Join-Path $media 'previous.exe' }

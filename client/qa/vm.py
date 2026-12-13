@@ -39,7 +39,7 @@ def media(tmp, options):
     # Rock Ridge and Joliet preserve Node module paths on both OSes.
     tree = tmp / "media"
     tree.mkdir()
-    for name in ("linux.sh", "windows.ps1", "desktop.mjs", "network.mjs", "package.json"):
+    for name in ("linux.sh", "windows.ps1", "desktop.mjs", "network.mjs", "feedback.mjs", "package.json"):
         shutil.copyfile(QA / name, tree / name)
     shutil.copytree(QA / "node_modules" / "playwright-core",
                     tree / "node_modules" / "playwright-core")
@@ -52,6 +52,8 @@ def media(tmp, options):
                                ("OUTLINE_QA_SIGNER", "signer.txt")):
         if os.environ.get(variable):
             (tree / filename).write_text(os.environ[variable], encoding="utf-8")
+    if os.environ.get("OUTLINE_QA_FEEDBACK") == "1":
+        (tree / "feedback").touch()
     if options.software:
         (tree / "slow").touch()
     shutil.copyfile(QA / "cloud-init.sh", tree / "user-data")
@@ -74,6 +76,9 @@ def boot(tmp, options, arch, accel):
         if info["virtual-size"] < 12 * 1024**3:
             run("qemu-img", "resize", "-q", tmp / "system.qcow2", "12G")
     machine = "virt" if arch == "aarch64" else "q35"
+    gpu = "virtio-vga" if arch == "x86_64" else "virtio-gpu-pci"
+    if arch == "aarch64" and options.guest == "windows":
+        gpu = "ramfb"  # Windows on Arm needs a linear UEFI framebuffer.
     args = [f"qemu-system-{arch}", "-machine", machine, "-accel", accel,
             "-cpu", "max" if accel == "tcg" else "host", "-smp", "2",
             "-m", "4096", "-display", "none", "-monitor", "unix:monitor.sock,server=on,wait=off",
@@ -82,7 +87,7 @@ def boot(tmp, options, arch, accel):
             "-device", ("virtio-blk-pci,drive=os,bootindex=1" if options.guest == "linux"
                         else "nvme,drive=os,serial=outlineqa,bootindex=1"),
             "-nic", "user,model=virtio-net-pci",
-            "-device", "qemu-xhci", "-device", ("virtio-vga" if arch == "x86_64" else "virtio-gpu-pci"),
+            "-device", "qemu-xhci", "-device", gpu,
             "-drive", "if=none,id=payload,media=cdrom,file=payload.iso,format=raw,readonly=on",
             "-device", "usb-storage,drive=payload",
             "-drive", "if=none,id=result,file=results.img,format=raw",
@@ -104,6 +109,15 @@ def boot(tmp, options, arch, accel):
         if result.returncode == 0:
             sys.stdout.buffer.write(result.stdout)
             sys.stdout.flush()
+        if options.results:
+            options.results.mkdir(parents=True, exist_ok=True)
+            folder = Path(tempfile.mkdtemp(prefix=f"{options.guest}-{arch}-", dir=options.results))
+            if (tmp / "serial.log").exists():
+                shutil.copyfile(tmp / "serial.log", folder / "serial.log")
+            for filename in ("report.json", "qa.log", "farsi-home.png", "farsi-add.png", "status.txt"):
+                subprocess.run(["mcopy", "-i", tmp / "results.img", "::" + filename, folder],
+                               capture_output=True)
+            print(f"Guest evidence: {folder}")
     status = run("mtype", "-i", tmp / "results.img", "::status.txt", capture_output=True)
     if status.stdout.strip() != b"0":
         raise ValueError("Guest preflight failed")
@@ -118,9 +132,14 @@ def main():
     parser.add_argument("--firmware", type=Path, help="UEFI code pflash (required for ARM64)")
     parser.add_argument("--efi-vars", type=Path, help="matching UEFI variables template")
     parser.add_argument("--software", action="store_true", help="explicit slow diagnostic mode")
+    parser.add_argument("--results", type=Path, help="save logs and preflight evidence under this directory")
     parser.add_argument("--timeout", type=int, default=1800, help="guest deadline in seconds")
     options = parser.parse_args()
     arch, accel, artifact = target(platform.system(), platform.machine(), options.guest)
+    if options.installer.is_dir():
+        options.installer = options.installer / artifact
+    if options.previous and options.previous.is_dir():
+        options.previous = options.previous / artifact
     if options.installer.name != artifact:
         parser.error(f"Expected {artifact} for this host and guest")
     if options.previous and options.previous.name != artifact:
@@ -128,7 +147,18 @@ def main():
     if not (QA / "node_modules/playwright-core/package.json").is_file():
         parser.error("Install the QA driver with npm ci --prefix client/qa")
     if arch == "aarch64" and not options.firmware:
-        parser.error("ARM64 requires --firmware pointing to an AArch64 UEFI code image")
+        emulator = shutil.which("qemu-system-aarch64")
+        if emulator:
+            share = Path(emulator).resolve().parents[1] / "share"
+            candidates = [(share / "qemu/edk2-aarch64-code.fd", share / "qemu/edk2-arm-vars.fd"),
+                          (share / "AAVMF/AAVMF_CODE.fd", share / "AAVMF/AAVMF_VARS.fd")]
+            for code, variables in candidates:
+                if code.is_file() and variables.is_file():
+                    options.firmware = code
+                    options.efi_vars = options.efi_vars or variables
+                    break
+        if not options.firmware:
+            parser.error("Supply --firmware and --efi-vars for the ARM64 guest")
     if options.efi_vars and not options.firmware:
         parser.error("--efi-vars requires --firmware")
     if accel == "kvm" and not options.software and not os.access("/dev/kvm", os.R_OK | os.W_OK):

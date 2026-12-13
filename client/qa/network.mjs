@@ -15,7 +15,10 @@ export async function probeEcho(protocol, {host, port}) {
   const socket = udp ? dgram.createSocket('udp4') : new net.Socket();
   try {
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => finish(new Error(protocol + ' echo timed out')), 10000);
+      const timer = setTimeout(
+        () => finish(new Error(protocol + ' echo timed out')),
+        10000
+      );
       function finish(err) {
         clearTimeout(timer);
         if (err) reject(err);
@@ -23,14 +26,18 @@ export async function probeEcho(protocol, {host, port}) {
       }
       socket.once('error', finish);
       if (udp) {
-        socket.once('message', data => finish(data.equals(payload) ? null : new Error('Wrong UDP echo')));
+        socket.once('message', data =>
+          finish(data.equals(payload) ? null : new Error('Wrong UDP echo'))
+        );
         socket.connect(port, host, () => socket.send(payload));
       } else {
         let received = Buffer.alloc(0);
         socket.on('data', chunk => {
           received = Buffer.concat([received, chunk]);
           if (received.length >= payload.length) {
-            finish(received.equals(payload) ? null : new Error('Wrong TCP echo'));
+            finish(
+              received.equals(payload) ? null : new Error('Wrong TCP echo')
+            );
           }
         });
         socket.once('end', () => finish(new Error('Incomplete TCP echo')));
@@ -48,14 +55,47 @@ export async function probeEcho(protocol, {host, port}) {
 export function guestLink() {
   if (process.env.OUTLINE_QA_VM !== '1') return;
   if (process.platform === 'linux') {
-    const routes = JSON.parse(execFileSync('ip', ['-j', '-4', 'route', 'show', 'default']));
+    const routes = JSON.parse(
+      execFileSync('ip', ['-j', '-4', 'route', 'show', 'default'])
+    );
     assert.equal(routes.length, 1, 'Expected one default guest uplink');
-    return up => execFileSync('sudo', ['-n', 'ip', 'link', 'set', 'dev', routes[0].dev, up ? 'up' : 'down']);
+    return up =>
+      execFileSync('sudo', [
+        '-n',
+        'ip',
+        'link',
+        'set',
+        'dev',
+        routes[0].dev,
+        up ? 'up' : 'down',
+      ]);
   }
-  const powershell = command => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-    "$ErrorActionPreference='Stop'; " + command], {encoding: 'utf8'});
-  const id = Number(powershell('(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway).InterfaceIndex'));
-  assert.ok(Number.isSafeInteger(id) && id > 0, 'Expected one Windows guest uplink');
-  return up => powershell('Get-NetAdapter -InterfaceIndex ' + id + ' | ' +
-    (up ? 'Enable-NetAdapter' : 'Disable-NetAdapter') + ' -Confirm:$false');
+  const powershell = command =>
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "$ErrorActionPreference='Stop'; " + command,
+      ],
+      {encoding: 'utf8'}
+    );
+  const id = Number(
+    powershell(
+      '(Get-NetIPConfiguration | Where-Object IPv4DefaultGateway).InterfaceIndex'
+    )
+  );
+  assert.ok(
+    Number.isSafeInteger(id) && id > 0,
+    'Expected one Windows guest uplink'
+  );
+  return up =>
+    powershell(
+      'Get-NetAdapter -InterfaceIndex ' +
+        id +
+        ' | ' +
+        (up ? 'Enable-NetAdapter' : 'Disable-NetAdapter') +
+        ' -Confirm:$false'
+    );
 }
