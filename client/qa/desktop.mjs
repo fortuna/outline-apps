@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import {spawn, execFileSync} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
-import {isIPv4} from 'node:net';
+import {isIP, isIPv4} from 'node:net';
+import {probeEcho, guestLink} from './network.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -18,6 +19,7 @@ const profile = await mkdtemp(path.join(os.tmpdir(), 'outline-preflight-'));
 const cards = 'server-hero-card, server-row-card';
 let child, page;
 let step = 'configuration';
+const timeScale = process.env.OUTLINE_QA_SLOW === '1' ? 6 : 1;
 
 function checking(name) {
   step = name;
@@ -25,7 +27,7 @@ function checking(name) {
 }
 
 async function until(check, timeout = 20000) {
-  const deadline = Date.now() + timeout;
+  const deadline = Date.now() + timeout * timeScale;
   do {
     if (await check()) return;
     await delay(150);
@@ -36,8 +38,10 @@ async function until(check, timeout = 20000) {
 async function start() {
   const endpoint = path.join(profile, 'DevToolsActivePort');
   await rm(endpoint, {force: true});
+  const env = {...process.env};
+  delete env.OUTLINE_QA_LIVE;
   child = spawn(executable, ['--remote-debugging-port=0', '--lang=en-US',
-    '--user-data-dir=' + profile], {stdio: 'ignore'});
+    '--user-data-dir=' + profile], {stdio: 'ignore', env});
   let launchError;
   child.once('error', err => { launchError = err; });
   let port;
@@ -56,9 +60,8 @@ async function start() {
     page = browser.contexts()[0]?.pages().find(p => p.url().includes('index_electron.html'));
     return Boolean(page);
   });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(15000 * timeScale);
 }
-
 
 async function menu(icon) {
   await page.locator('root-header md-icon-button').filter({hasText: 'menu'}).click();
@@ -74,7 +77,7 @@ async function quit() {
 }
 
 async function openAdd() {
-  await page.locator('root-header md-icon-button').filter({hasText: /^add$/}).click();
+  await page.locator('root-header md-icon-button').filter({has: page.getByText('add', {exact: true})}).click();
 }
 
 function card(name) {
@@ -109,6 +112,7 @@ async function verifyRoute(probe, expected) {
 
 async function connections(config, fixtures) {
   const baseline = await verifyRoute(config.probe);
+  const setLink = guestLink();
   for (const {kind, name, egress} of fixtures) {
     checking('Vpn.Connect / Net.Web (' + kind + ')');
     assert.ok(isIPv4(egress) && baseline !== egress, 'VPN and direct egress must differ');
@@ -121,12 +125,56 @@ async function connections(config, fixtures) {
     const tip = page.locator('auto-connect-dialog md-text-button');
     if (await tip.isVisible()) await tip.click();
     await verifyRoute(config.probe, egress);
+    if (kind === 'ip') {
+      if (setLink) {
+        checking('Vpn.AutoReconnect');
+        try {
+          setLink(false);
+          await target.locator('[connection-state="reconnecting"]').waitFor({timeout: 45000});
+        } finally {
+          setLink(true);
+        }
+        await target.locator('[connection-state="connected"]').waitFor({timeout: 90000});
+        await verifyRoute(config.probe, egress);
+      }
+      if (config.echo) {
+        checking('Net.Raw.Tcp / Net.Raw.Udp');
+        await probeEcho('tcp', config.echo);
+        await probeEcho('udp', config.echo);
+      }
+      if (config.web) await browserChecks(config, egress);
+    }
     if (dynamic) assert.match((await address.textContent()).trim(), /\S+:\d+/);
     checking('Vpn.Disconnect (' + kind + ')');
     await target.locator('.card-footer-button').click();
     await target.locator('[connection-state="disconnected"]').waitFor();
     await verifyRoute(config.probe, baseline);
     if (dynamic) assert.equal((await address.textContent()).trim(), '');
+  }
+}
+
+async function browserChecks(config, expected) {
+  checking('Net.Web (browser / DNS)');
+  const browser = await chromium.launch({
+    channel: process.platform === 'win32' ? 'msedge' : undefined,
+    executablePath: process.platform === 'linux' ? process.env.OUTLINE_QA_BROWSER || '/usr/bin/chromium-browser' : undefined
+  });
+  try {
+    const tab = await browser.newPage();
+    const visit = async url => {
+      const response = await tab.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000});
+      assert.ok(response?.ok(), 'Web page failed to load');
+    };
+    await visit(config.web.url || 'https://www.google.com/');
+    await visit(config.probe);
+    assert.equal((await tab.locator('body').innerText()).trim(), expected);
+    // The authoritative DNS / web fixture correlates a fresh hostname with
+    // its resolver and returns the provider identifier as plain text.
+    assert.ok(config.web.dnsProbe.includes('{nonce}'), 'Expected a unique DNS probe host');
+    await visit(config.web.dnsProbe.replace('{nonce}', randomBytes(12).toString('hex')));
+    assert.equal((await tab.locator('body').innerText()).trim(), config.web.resolver);
+  } finally {
+    await browser.close();
   }
 }
 
@@ -141,6 +189,10 @@ async function run() {
     const key = config ? config[kind].key : kind === 'online' ?
       'ssconf://example.invalid/qa' : 'ss://' + auth + '@' + host + ':' + (9001 + i) + '/' + suffix;
     assert.ok(key.startsWith(i < 3 ? 'ss://' : 'ssconf://'));
+    const url = new URL(key);
+    if (kind === 'ip') assert.ok(isIP(url.hostname.replace(/^\[|\]$/g, '')));
+    if (kind === 'hostname') assert.ok(url.hostname && !isIP(url.hostname));
+    if (kind === 'prefix') assert.ok(url.searchParams.get('prefix'));
     return {kind, name: 'QA ' + kind, key, egress: config?.[kind].egress};
   });
 
@@ -156,7 +208,7 @@ async function run() {
   const wiki = page.locator('servers-view footer a[href*="reddit"]');
   assert.equal(await wiki.count(), 0);
   await language('fa');
-  await page.locator('html[dir=rtl]').waitFor();
+  await page.locator('html[dir=rtl]').waitFor({state: 'attached'});
   await wiki.waitFor();
   await openAdd();
   checking('Vpn.AddKey.InvalidKey');
@@ -165,7 +217,7 @@ async function run() {
   assert.equal(await dialog.locator('md-filled-button').evaluate(el => el.disabled), true);
   await dialog.locator('md-text-button').click();
   await language('en');
-  await page.locator('html[dir=ltr]').waitFor();
+  await page.locator('html[dir=ltr]').waitFor({state: 'attached'});
   await wiki.waitFor({state: 'detached'});
 
   for (const {name, key, kind} of fixtures) {

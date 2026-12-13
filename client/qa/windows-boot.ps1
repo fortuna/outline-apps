@@ -20,12 +20,14 @@ try {
             [Environment]::SetEnvironmentVariable($item[1], (Get-Content -Raw $file).Trim(), 'Process')
         }
     }
+    if (Test-Path (Join-Path $media 'slow')) { $env:OUTLINE_QA_SLOW = '1' }
+    $env:OUTLINE_QA_VM = '1'
     $argsForTest = @{ Installer = (Join-Path $media 'installer.exe') }
     if (Test-Path (Join-Path $media 'previous.exe')) { $argsForTest.Previous = Join-Path $media 'previous.exe' }
-    & (Join-Path $media 'windows.ps1') @argsForTest *> (Join-Path $result 'qa.log')
+    & (Join-Path $media 'windows.ps1') @argsForTest *>&1 | Out-File -Encoding utf8 (Join-Path $result 'qa.log')
     $status = 0
 } catch {
-    $_.Exception.Message | Out-File -Append (Join-Path $result 'qa.log')
+    $_.Exception.Message | Out-File -Encoding utf8 -Append (Join-Path $result 'qa.log')
 } finally {
     Set-Content -Encoding ascii -Path (Join-Path $result 'status.txt') -Value $status
     Stop-Computer -Force

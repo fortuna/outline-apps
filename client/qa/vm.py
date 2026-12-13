@@ -39,7 +39,7 @@ def media(tmp, options):
     # Rock Ridge and Joliet preserve Node module paths on both OSes.
     tree = tmp / "media"
     tree.mkdir()
-    for name in ("linux.sh", "windows.ps1", "desktop.mjs", "package.json"):
+    for name in ("linux.sh", "windows.ps1", "desktop.mjs", "network.mjs", "package.json"):
         shutil.copyfile(QA / name, tree / name)
     shutil.copytree(QA / "node_modules" / "playwright-core",
                     tree / "node_modules" / "playwright-core")
@@ -52,6 +52,8 @@ def media(tmp, options):
                                ("OUTLINE_QA_SIGNER", "signer.txt")):
         if os.environ.get(variable):
             (tree / filename).write_text(os.environ[variable], encoding="utf-8")
+    if options.software:
+        (tree / "slow").touch()
     shutil.copyfile(QA / "cloud-init.sh", tree / "user-data")
     (tree / "meta-data").write_text(f"instance-id: qa-{uuid.uuid4()}\nlocal-hostname: outline-qa\n")
     run("xorriso", "-as", "mkisofs", "-quiet", "-J", "-joliet-long", "-R",
