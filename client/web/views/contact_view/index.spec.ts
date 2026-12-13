@@ -76,6 +76,9 @@ describe('ContactView', () => {
     let supportForm: SupportForm;
 
     beforeEach(async () => {
+      // Opening the contact page resets a form that is already mounted.
+      el.reset();
+      await el.updateComplete;
       supportForm = el.shadowRoot!.querySelector('support-form')!;
       supportForm.values.email = 'foo@bar.com';
       supportForm.values.description = 'Test Description';

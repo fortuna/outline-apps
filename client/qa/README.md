@@ -26,6 +26,8 @@ python3 client/qa/vm.py windows --image ~/VMs/windows-qa-x64.qcow2 \
   --installer ~/Downloads/Outline-Client-ia32.exe
 ```
 
+If you were just added to the Linux `kvm` group, start a fresh login session or run the command in the current shell with `sg kvm -c 'python3 client/qa/vm.py …'`.
+
 For Linux use a pristine Ubuntu 24.04 **server cloud image** (qcow2) from [Ubuntu Cloud Images](https://cloud-images.ubuntu.com/noble/current/). Verify its digest against the signed SHA256SUMS. The NoCloud seed installs Xvfb, Node and runtime libraries, runs Outline as the unprivileged ubuntu user and shuts down. Provisioning requires Internet access. For ARM64 use the arm64 cloud image, `Outline-Client-arm64.deb` or `Outline-Client-arm64.exe`, and the matching UEFI firmware. The runner looks in the installed QEMU and AAVMF share directories. To supply a particular firmware or the EFI variables from your Windows installation, add these flags (Homebrew example):
 
 ```sh
