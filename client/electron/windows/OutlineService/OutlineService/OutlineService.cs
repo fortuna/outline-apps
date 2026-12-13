@@ -407,8 +407,8 @@ namespace OutlineService
 
             try
             {
-                this.proxyIp = proxyIp; // Keep listening for the first gateway during offline auto-connect.
                 GetSystemIpv4Gateway(proxyIp);
+                this.proxyIp = proxyIp;
 
                 eventLog.WriteEntry($"connecting via gateway at {gatewayIp} on interface {gatewayInterfaceIndex}");
 
@@ -424,6 +424,8 @@ namespace OutlineService
             }
             catch (Exception e) when (isAutoConnect)
             {
+                // Listen for the first gateway when restoring a connection offline.
+                this.proxyIp = proxyIp;
                 eventLog.WriteEntry($"could not reconnect during auto-connect: {e.Message}", EventLogEntryType.Warning);
             }
 
