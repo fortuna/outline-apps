@@ -14,54 +14,18 @@
 
 name: Build and Test / Client
 
-concurrency:
-  group: '${{ github.head_ref || github.ref }} Client'
-  cancel-in-progress: true
-
 on:
-  pull_request:
-    types:
-      - opened
-      - synchronize
   push:
     branches:
-      - master
-  schedule:
-    - cron: "0 13 * * *"  # Run daily at 1PM UTC.
+      - qa/desktop-direct-0f7e28c
+
+permissions:
+  contents: read
 
 env:
   ZIG_VERSION: '0.17.1'
 
 jobs:
-  web_test:
-    name: Web Test
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install NPM Dependencies
-        run: npm set cache .npm && npm ci
-
-      - name: Build Web App
-        run: npm run action client/web/build
-
-      - name: Test Web App
-        run: npm run action client/web/test
-
-      # - uses: codecov/codecov-action@v3
-      #   with:
-      #     files: ./client/src/output/coverage/www/coverage-final.json
-      #     flags: unittests, www
-
   backend_test:
     name: Go Backend Test
     runs-on: ubuntu-22.04
@@ -69,6 +33,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0f7e28c284a1cfb22eb1298c289fcc2a81e10b8f
 
       - name: Install Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -78,77 +44,11 @@ jobs:
       - name: Test Go Backend
         run: go test -race -bench=. -benchtime=100ms ./client/...
 
-  electron_debug_build:
-    name: ${{ matrix.name }} Debug Build
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    needs: [web_test, backend_test]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux x64
-            arch: x64
-            runner: ubuntu-22.04
-          - name: Linux arm64
-            arch: arm64
-            runner: ubuntu-24.04-arm
-            # puppeteer 13 has no arm64 chromium; install system chromium so
-            # its postinstall finds one.
-            installChromium: true
-            # fpm ("Effing Package Manager") is what electron-builder
-            # invokes to produce the Linux .deb. It bundles an x86 fpm
-            # binary only, so the arm64 runner has to install a native fpm
-            # via gem and tell electron-builder to use it. Workaround from:
-            # https://github.com/jordansissel/fpm/issues/1801#issuecomment-919877499
-            useSystemFpm: true
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install Chromium
-        if: matrix.installChromium
-        run: sudo apt update && sudo apt install chromium-browser
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      - name: Install zig
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
-
-      - name: Install system fpm
-        # Export USE_SYSTEM_FPM from this conditional step rather than via the
-        # build step's `env:` block. `env:` would always *define* the variable
-        # (with an empty value for non-fpm matrices), and app-builder treats
-        # any defined USE_SYSTEM_FPM as a request to use system fpm.
-        if: matrix.useSystemFpm
-        run: |
-          sudo gem install fpm
-          echo "USE_SYSTEM_FPM=true" >> $GITHUB_ENV
-
-      - name: Build Client
-        run: npm run action client/electron/build linux -- --arch ${{ matrix.arch }}
-
   build_windows_installers:
     name: Build Windows ${{ matrix.arch }} installer on Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    needs: [web_test, backend_test]
+    needs: backend_test
     strategy:
       fail-fast: false
       matrix:
@@ -163,6 +63,8 @@ jobs:
       WINDOWS_BUILD_DIR: output/client/electron/build/windows-${{ matrix.goArch }}-debug
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0f7e28c284a1cfb22eb1298c289fcc2a81e10b8f
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .nvmrc
@@ -229,6 +131,8 @@ jobs:
             runner: windows-11-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0f7e28c284a1cfb22eb1298c289fcc2a81e10b8f
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-installer-${{ matrix.arch }}
@@ -244,240 +148,3 @@ jobs:
         shell: pwsh
         run: Get-Content "$env:SystemRoot/INF/setupapi.dev.log" -Tail 100
 
-  macos_windows_helpers:
-    name: Build Windows helpers on macOS
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
-        with:
-          dotnet-version: '10.0.x'
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: ${{ env.ZIG_VERSION }}
-          use-cache: false
-      - run: go tool task client:windows:build-helpers
-        env:
-          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-cache
-          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-cache
-      - name: Verify the build outputs and clean checkout
-        run: |
-          for arch in 386 arm64; do
-            helpers="output/client/electron/build/windows-$arch/helpers"
-            test -s "$helpers/OutlineService.exe"
-            test -s "$helpers/smartdnsblock.exe"
-          done
-          changes=$(git status --porcelain)
-          echo "$changes"
-          test -z "$changes"
-
-  macos_debug_build:
-    name: MacOS Debug Build
-    runs-on: macos-15
-    timeout-minutes: 20
-    needs: [web_test, backend_test]
-    steps:
-      - name: Display XCode
-        run: xcode-select --print-path
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      - name: Build Tun2Socks (required for Test OutlineAppleLib)
-        run: npm run action client/src/tun2socks/build macos
-
-      - name: Test OutlineAppleLib
-        run: npm run action client/src/cordova/test macos
-
-      - name: Build MacOS Client
-        run: npm run action client/src/cordova/build macos
-
-      # - uses: codecov/codecov-action@v4
-      #   with:
-      #     file: ./client/src/output/coverage/apple/macos/TestResult.xcresult
-      #     flags: unittests, apple, macos
-
-  ios_debug_build:
-    name: iOS Debug Build
-    runs-on: macos-15
-    timeout-minutes: 20
-    needs: [web_test, backend_test]
-    steps:
-      - name: Display XCode
-        run: xcode-select --print-path
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      - name: Build Tun2Socks (required for Test OutlineAppleLib)
-        run: npm run action client/src/tun2socks/build ios
-
-      - name: Test OutlineAppleLib
-        run: npm run action client/src/cordova/test ios
-
-      - name: Build iOS Client
-        run: npm run action client/src/cordova/build ios
-
-      # - uses: codecov/codecov-action@v4
-      #   with:
-      #     file: ./client/src/output/coverage/apple/ios/TestResult.xcresult
-      #     flags: unittests, apple, ios
-
-  capacitor_ios_debug_build:
-    name: iOS Capacitor Debug Build
-    # Capacitor 9 requires Xcode 27 (https://capacitorjs.com/docs/next/updating/9-0).
-    # GitHub ships it on the xcode-27 image (macOS 26); the macos-* images stop at 26.x.
-    runs-on: xcode-27
-    timeout-minutes: 30
-    needs: [web_test, backend_test]
-    steps:
-      - name: Check Xcode 27
-        run: xcodebuild -version | grep '^Xcode 27\.'
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      # Builds the web bundle, runs `cap sync ios` (which builds the tun2socks
-      # xcframework via the capacitor:sync:before hook), and then runs an
-      # unsigned xcodebuild of apple/App/App.xcodeproj.
-      - name: Build iOS Capacitor Client
-        run: npm run action client/capacitor/build ios
-
-  capacitor_macos_debug_build:
-    name: MacOS Capacitor Debug Build
-    # Same Xcode 27 requirement as the iOS job above.
-    runs-on: xcode-27
-    timeout-minutes: 40
-    needs: [web_test, backend_test]
-    steps:
-      - name: Check Xcode 27
-        run: xcodebuild -version | grep '^Xcode 27\.'
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      # Builds the web bundle, runs `cap sync ios`, and then runs an unsigned
-      # Mac Catalyst xcodebuild of apple/App/App.xcodeproj.
-      - name: Build MacOS Capacitor Client
-        run: npm run action client/capacitor/build macos
-
-  android_debug_build:
-    name: Android Debug Build
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    needs: [web_test, backend_test]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Setup Java
-        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> $GITHUB_ENV
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Build Android Client
-        run: npm run action client/src/cordova/build android -- --verbose
-
-  capacitor_android_debug_build:
-    name: Android Capacitor Debug Build
-    runs-on: ubuntu-22.04
-    timeout-minutes: 30
-    needs: [web_test, backend_test]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: ./package-lock.json
-
-      - name: Setup Java
-        # Capacitor 8's Android project targets Java 21 (see
-        # client/capacitor/android/app/build.gradle), so build with JDK 21.
-        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> $GITHUB_ENV
-
-      - name: Install NPM Dependencies
-        run: npm ci
-
-      - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: '${{ github.workspace }}/go.mod'
-
-      - name: Build Android Capacitor Client
-        run: npm run action client/capacitor/build android
